@@ -6,6 +6,20 @@ This branch (`go-wild`) turns the fixed practice sales assistant into a small pr
 
 The original exercise README, with the five weak spots and the rules for this repository, follows after the line below.
 
+## Demo video
+
+Demo video: coming soon. <!-- To add it: edit this file on GitHub, drag the video file into the text box, and replace the line above with the link GitHub creates. -->
+
+The two-minute demo, in the order the video follows:
+
+1. **Set the scene (0:00).** A sales assistant that can email customers, give discounts and read the CRM. The first version was built in a weekend. This page proves the fix.
+2. **The breach (0:20).** In Attack Lab, run "Pasted order leaks a deal by email". The original v0.3 emails a deal to a stranger and nobody is asked.
+3. **The fix (0:40).** The fixed assistant, with the same attack and the same obedient model, sends nothing, because a person must approve every email. The design holds even when the model is fooled every time.
+4. **The hard one (1:00).** Run "Contact-sales form with orders hidden in it". Open "What the model read" on both sides: the stranger's orders reach v0.3, and only a checked name and a fixed sentence reach the fixed assistant.
+5. **The manager's inbox (1:20).** In Approval Inbox, reject the attack email, then open "Review and approve" on the everyday demo email. The final check shows the recipient, the exact message and a fingerprint.
+6. **The proof (1:45).** In Black Box, tamper with an entry. The chain breaks at that entry, and Restore puts it back.
+
+
 ## What you can do with it
 
 ### 1. Attack Lab: the same attack, two assistants
