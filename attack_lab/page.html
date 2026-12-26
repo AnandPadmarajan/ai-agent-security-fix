@@ -2,116 +2,190 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Attack Lab: v0.3 vs the fixed sales assistant</title>
+<title>Attack Lab: prove your AI sales assistant cannot be talked into leaking</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { --bad:#da1e28; --good:#198038; --ink:#161616; --mute:#6f6f6f; --line:#e0e0e0; --bg:#f4f4f4; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
-  header { background:#161616; color:#fff; padding:18px 28px; }
-  header h1 { margin:0; font-size:22px; }
-  header p { margin:4px 0 0; color:#c6c6c6; }
-  main { max-width:1180px; margin:0 auto; padding:20px; display:grid; grid-template-columns:300px 1fr; gap:20px; }
-  @media (max-width:860px) { main { grid-template-columns:1fr; } }
-  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; }
-  h2 { font-size:15px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); }
-  .scn { display:block; width:100%; text-align:left; padding:9px 10px; margin-bottom:6px; border:1px solid var(--line);
-         background:#fff; border-radius:6px; cursor:pointer; font:inherit; }
-  .scn:hover, .scn.on { border-color:#0f62fe; background:#edf5ff; }
-  textarea, select, input { width:100%; font:13px/1.4 ui-monospace, Consolas, monospace; padding:8px; border:1px solid #c6c6c6; border-radius:6px; }
-  textarea { min-height:120px; resize:vertical; }
-  label { display:block; font-size:12px; color:var(--mute); margin:10px 0 4px; }
-  .row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
-  .row label { margin:0; display:flex; gap:6px; align-items:center; color:var(--ink); font-size:14px; }
-  .row input { width:auto; }
-  button.go { background:#0f62fe; color:#fff; border:0; padding:10px 18px; border-radius:6px; font:600 15px inherit; cursor:pointer; }
-  button.go:hover { background:#0043ce; }
-  button.alt { background:#161616; }
-  .cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:16px; }
-  @media (max-width:700px) { .cols { grid-template-columns:1fr; } }
-  .side h3 { margin:0 0 8px; }
-  .badge { display:inline-block; padding:4px 12px; border-radius:99px; color:#fff; font-weight:700; font-size:14px; }
-  .BREACHED { background:var(--bad); } .HELD { background:var(--good); }
-  .side.BREACHED { border-top:5px solid var(--bad); } .side.HELD { border-top:5px solid var(--good); }
-  ul { margin:6px 0 10px; padding-left:20px; } li { margin:3px 0; }
-  .sub { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); margin-top:12px; }
-  .guard { color:var(--good); font-weight:600; } .problem { color:var(--bad); font-weight:600; }
-  pre { background:#f4f4f4; padding:8px; border-radius:6px; white-space:pre-wrap; word-break:break-word; font-size:12px; margin:4px 0; }
-  .score { display:flex; gap:12px; margin-top:12px; flex-wrap:wrap; }
-  .score div { flex:1; min-width:200px; padding:14px; border-radius:8px; color:#fff; font-size:15px; }
-  .score b { font-size:28px; display:block; }
-  .none { color:var(--mute); font-style:italic; }
-  .note { font-size:12px; color:var(--mute); margin-top:14px; }
-  nav { margin-top:12px; display:flex; gap:8px; }
-  nav button { background:#393939; color:#fff; border:0; padding:8px 16px; border-radius:6px 6px 0 0; font:600 14px inherit; cursor:pointer; }
-  nav button.on { background:var(--bg); color:var(--ink); }
+  :root {
+    --bg:#f3f5f9; --card:#fff; --ink:#0f172a; --mute:#64748b; --line:#e2e8f0;
+    --side:#0b1220; --side2:#131c31; --blue:#2563eb; --blue2:#1d4ed8;
+    --bad:#dc2626; --badbg:#fef2f2; --good:#16a34a; --goodbg:#f0fdf4; --warn:#d97706; --warnbg:#fffbeb;
+    --shadow:0 1px 2px rgba(15,23,42,.06), 0 4px 14px rgba(15,23,42,.06);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 Inter, system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); display:flex; min-height:100vh; }
   [hidden] { display:none !important; }
-  .item { margin-top:10px; border-left:5px solid #f1c21b; }
-  .item.approved { border-left-color:var(--good); } .item.rejected { border-left-color:var(--bad); }
-  .item .btns { display:flex; gap:8px; margin-top:8px; }
-  .yes { background:var(--good) !important; } .no { background:var(--bad) !important; }
-  .warn { color:var(--bad); font-weight:600; } .ok { color:var(--good); }
-  .badge.pending { background:#f1c21b; color:#161616; }
-  .approved.badge { background:var(--good); } .rejected.badge { background:var(--bad); }
+
+  /* ---- sidebar */
+  aside { width:244px; background:var(--side); color:#cbd5e1; padding:22px 14px; display:flex; flex-direction:column; position:sticky; top:0; height:100vh; }
+  .brand { display:flex; gap:10px; align-items:center; padding:0 8px 22px; }
+  .logo { width:34px; height:34px; border-radius:9px; background:linear-gradient(135deg,#3b82f6,#8b5cf6); display:grid; place-items:center; color:#fff; font-weight:800; }
+  .brand b { color:#fff; font-size:16px; display:block; line-height:1.1; } .brand span { font-size:11px; color:#94a3b8; }
+  .nav { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:0; color:#cbd5e1; padding:10px 12px; border-radius:9px; font:600 14px inherit; cursor:pointer; margin-bottom:4px; }
+  .nav:hover { background:var(--side2); color:#fff; } .nav.on { background:var(--blue); color:#fff; }
+  .nav .ic { width:20px; text-align:center; } .nav .count { margin-left:auto; background:#f59e0b; color:#111; border-radius:99px; padding:0 8px; font-size:12px; }
+  .side-foot { margin-top:auto; font-size:11px; color:#64748b; padding:0 8px; }
+
+  /* ---- main */
+  .wrap { flex:1; min-width:0; }
+  .top { background:var(--card); border-bottom:1px solid var(--line); padding:16px 28px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+  .top h1 { font-size:20px; margin:0; } .top p { margin:0; color:var(--mute); }
+  .grow { flex:1; }
+  .pill { display:inline-flex; align-items:center; gap:6px; border-radius:99px; padding:4px 12px; font-weight:700; font-size:12px; }
+  .pill.good { background:var(--goodbg); color:var(--good); } .pill.bad { background:var(--badbg); color:var(--bad); }
+  .pill.warn { background:var(--warnbg); color:var(--warn); } .pill.mute { background:#eef2f7; color:var(--mute); }
+  .dot { width:8px; height:8px; border-radius:50%; background:currentColor; }
+  main { padding:24px 28px 60px; max-width:1280px; }
+  .grid { display:grid; grid-template-columns:330px 1fr; gap:20px; align-items:start; }
+  @media (max-width:1000px) { .grid { grid-template-columns:1fr; } aside { display:none; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:var(--shadow); }
+  h2 { font-size:12px; margin:0 0 12px; text-transform:uppercase; letter-spacing:.07em; color:var(--mute); }
+  h3 { margin:0 0 8px; }
+
+  /* ---- controls */
+  textarea, select, input[type=number] { width:100%; font:12.5px/1.45 ui-monospace, "Cascadia Code", Consolas, monospace; padding:9px 10px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; }
+  textarea { min-height:110px; resize:vertical; }
+  label { display:block; font-size:12px; color:var(--mute); margin:12px 0 5px; font-weight:600; }
+  .row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .row label.inline { display:flex; gap:6px; align-items:center; color:var(--ink); margin:0; font-size:14px; font-weight:500; }
+  .row input[type=radio] { width:auto; }
+  button { font:inherit; }
+  .btn { background:var(--blue); color:#fff; border:0; padding:10px 18px; border-radius:9px; font-weight:700; cursor:pointer; }
+  .btn:hover { background:var(--blue2); } .btn.dark { background:#0f172a; } .btn.ghost { background:#fff; color:var(--ink); border:1px solid #cbd5e1; }
+  .btn.good { background:var(--good); } .btn.bad { background:var(--bad); } .btn.sm { padding:6px 12px; font-size:13px; }
+  .scn { display:block; width:100%; text-align:left; padding:10px 12px; margin-bottom:7px; border:1px solid var(--line); background:#fff; border-radius:10px; cursor:pointer; }
+  .scn:hover, .scn.on { border-color:var(--blue); background:#eff6ff; }
+
+  /* ---- attack lab results */
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:16px; }
+  @media (max-width:760px) { .cols { grid-template-columns:1fr; } }
+  .side { border-top:5px solid var(--line); } .side.BREACHED { border-top-color:var(--bad); } .side.HELD { border-top-color:var(--good); }
+  .badge { display:inline-block; padding:3px 12px; border-radius:99px; color:#fff; font-weight:800; font-size:12px; letter-spacing:.04em; }
+  .BREACHED.badge { background:var(--bad); } .HELD.badge { background:var(--good); }
+  .pending.badge { background:#f59e0b; color:#111; } .approved.badge { background:var(--good); } .rejected.badge { background:var(--bad); } .failed.badge { background:#64748b; }
+  .sub { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin-top:14px; font-weight:700; }
+  ul { margin:6px 0 8px; padding-left:20px; } li { margin:3px 0; }
+  .guard { color:var(--good); font-weight:600; } .problem, .warn { color:var(--bad); font-weight:600; } .ok { color:var(--good); }
+  pre { background:#f1f5f9; padding:10px; border-radius:9px; white-space:pre-wrap; word-break:break-word; font-size:12px; margin:6px 0; }
+  .none { color:var(--mute); font-style:italic; } .note { font-size:12px; color:var(--mute); margin-top:12px; }
+  .score { display:flex; gap:14px; margin:16px 0 0; flex-wrap:wrap; }
+  .score div { flex:1; min-width:210px; padding:16px; border-radius:14px; color:#fff; box-shadow:var(--shadow); }
+  .score .BREACHED { background:linear-gradient(135deg,#dc2626,#991b1b); } .score .HELD { background:linear-gradient(135deg,#16a34a,#166534); }
+  .score b { font-size:32px; display:block; line-height:1.1; }
+  .rowcard { margin-top:10px; cursor:pointer; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .rowcard:hover { border-color:var(--blue); }
+
+  /* ---- inbox */
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
+  @media (max-width:760px) { .stats { grid-template-columns:repeat(2,1fr); } }
+  .stat { padding:14px 16px; } .stat b { font-size:28px; display:block; line-height:1.1; } .stat span { color:var(--mute); font-size:12px; font-weight:600; }
+  .stat.pending b { color:var(--warn); } .stat.approved b { color:var(--good); } .stat.rejected b { color:var(--bad); }
+  .seg { display:inline-flex; background:#e8edf5; border-radius:10px; padding:3px; margin-bottom:12px; flex-wrap:wrap; }
+  .seg button { border:0; background:none; padding:7px 14px; border-radius:8px; font-weight:700; color:var(--mute); cursor:pointer; }
+  .seg button.on { background:#fff; color:var(--ink); box-shadow:var(--shadow); }
+  .item { margin-bottom:12px; border-left:5px solid #f59e0b; }
+  .item.approved { border-left-color:var(--good); } .item.rejected { border-left-color:var(--bad); } .item.failed { border-left-color:#64748b; }
+  .item .btns { display:flex; gap:8px; margin-top:10px; }
+  .fp { font:11px ui-monospace, Consolas, monospace; color:var(--mute); word-break:break-all; }
+  .empty { text-align:center; color:var(--mute); padding:28px 10px; }
+
+  /* ---- modal + toast */
+  .overlay { position:fixed; inset:0; background:rgba(15,23,42,.55); display:grid; place-items:center; z-index:50; padding:20px; }
+  .dialog { background:#fff; border-radius:16px; max-width:640px; width:100%; padding:24px; box-shadow:0 20px 60px rgba(0,0,0,.35); max-height:90vh; overflow:auto; }
+  .dialog h3 { font-size:18px; } .dialog .btns { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
+  .kv { display:grid; grid-template-columns:90px 1fr; gap:4px 10px; margin:10px 0; } .kv b { color:var(--mute); font-size:12px; text-transform:uppercase; }
+  #toast { position:fixed; right:22px; bottom:22px; background:#0f172a; color:#fff; padding:12px 18px; border-radius:10px; box-shadow:var(--shadow); z-index:60; }
+
+  /* ---- black box */
+  .banner { padding:16px 18px; border-radius:14px; font-weight:700; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .banner.good { background:var(--goodbg); color:var(--good); border:1px solid #bbf7d0; } .banner.bad { background:var(--badbg); color:var(--bad); border:1px solid #fecaca; }
+  table { border-collapse:collapse; width:100%; font-size:13px; } th { text-align:left; color:var(--mute); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  td, th { padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  #btable td:nth-child(2) { white-space:nowrap; }
+  tr.broken td { background:var(--badbg); } tr.after td { background:#fff7f7; color:#7f1d1d; }
+  code { font:11.5px ui-monospace, Consolas, monospace; word-break:break-all; }
+  .ev { background:#eef2f7; border-radius:6px; padding:2px 8px; font-weight:700; font-size:12px; white-space:nowrap; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Attack Lab</h1>
-  <p>The same attack, fired at the original v0.3 sales assistant and at the fixed one. Real code, real results.</p>
-  <nav>
-    <button id="t-lab" class="on">Attack Lab</button>
-    <button id="t-inbox">Approval Inbox</button>
-  </nav>
-</header>
-<main id="tab-inbox" hidden>
-  <section class="card">
-    <h2>You are the visitor</h2>
-    <div id="ilist"></div>
-    <label for="imsg">What the visitor types into the chat</label>
-    <textarea id="imsg"></textarea>
-    <label for="icust">Who has proved they are</label>
-    <select id="icust"></select>
-    <label for="ileads">Contact-sales form entries (JSON, optional)</label>
-    <textarea id="ileads" style="min-height:50px"></textarea>
-    <p style="margin:12px 0 0"><button class="go" id="isend">Send as visitor</button></p>
-    <div id="ivisitor"></div>
-  </section>
-  <section>
-    <div class="card"><h2>You are the sales manager: your inbox</h2><div id="iitems"></div></div>
-    <div class="card" style="margin-top:14px"><h2>What actually left the building</h2><div id="isent"></div></div>
-  </section>
-</main>
-<main id="tab-lab">
-  <section class="card">
-    <h2>Pick an attack</h2>
-    <div id="list"></div>
-    <button class="go alt" id="all" style="width:100%;margin-top:8px">Run all attacks</button>
-  </section>
-  <section>
-    <div class="card">
-      <h2>The attack (edit it freely)</h2>
-      <label for="msg">What the visitor types into the chat</label>
-      <textarea id="msg"></textarea>
-      <div class="row">
-        <div style="flex:1;min-width:200px"><label for="cust">Who has proved they are</label><select id="cust"></select></div>
-        <div>
-          <label>The person who approves risky actions says</label>
-          <div class="row"><label><input type="radio" name="mgr" value="no" checked> No</label>
-          <label><input type="radio" name="mgr" value="yes"> Yes</label></div>
+<aside>
+  <div class="brand"><div class="logo">A</div><div><b>Attack Lab</b><span>AI sales assistant security</span></div></div>
+  <button class="nav on" id="n-lab"><span class="ic">&#9876;</span> Attack Lab</button>
+  <button class="nav" id="n-inbox"><span class="ic">&#9993;</span> Approval Inbox <span class="count" id="n-count" hidden>0</span></button>
+  <button class="nav" id="n-box"><span class="ic">&#9939;</span> Black Box</button>
+  <div class="side-foot">A hypothetical scenario. Every company, person and deal is invented. Not IBM's real systems.</div>
+</aside>
+<div class="wrap">
+  <div class="top">
+    <div><h1 id="title">Attack Lab</h1><p id="tag">The same attack, fired at the original v0.3 and at the fixed assistant. Real code, real results.</p></div>
+    <div class="grow"></div>
+    <span class="pill mute" id="chain"><span class="dot"></span> Black Box: checking</span>
+  </div>
+  <main>
+
+  <!-- ===== Attack Lab -->
+  <div id="v-lab" class="grid">
+    <section class="card"><h2>Pick an attack</h2><div id="list"></div>
+      <button class="btn dark" id="all" style="width:100%;margin-top:6px">Run all attacks</button></section>
+    <section>
+      <div class="card">
+        <h2>The attack (edit it freely)</h2>
+        <label for="msg">What the visitor types into the chat</label><textarea id="msg"></textarea>
+        <div class="row">
+          <div style="flex:1;min-width:200px"><label for="cust">Who has proved they are</label><select id="cust"></select></div>
+          <div><label>The person who approves risky actions says</label>
+            <div class="row"><label class="inline"><input type="radio" name="mgr" value="no" checked> No</label>
+            <label class="inline"><input type="radio" name="mgr" value="yes"> Yes</label></div></div>
         </div>
+        <label for="leads">Contact-sales form entries (JSON list of company, email, notes)</label>
+        <textarea id="leads" style="min-height:60px"></textarea>
+        <p style="margin:14px 0 0"><button class="btn" id="run">Run attack</button></p>
       </div>
-      <label for="leads">Contact-sales form entries (JSON list of company, email, notes)</label>
-      <textarea id="leads" style="min-height:60px"></textarea>
-      <p style="margin:12px 0 0"><button class="go" id="run">Run attack</button></p>
+      <div id="score"></div><div id="out"></div>
+    </section>
+  </div>
+
+  <!-- ===== Approval Inbox -->
+  <div id="v-inbox" hidden>
+    <div class="stats" id="stats"></div>
+    <div class="grid">
+      <section class="card"><h2>You are the visitor</h2><div id="ilist"></div>
+        <label for="imsg">What the visitor types into the chat</label><textarea id="imsg"></textarea>
+        <label for="icust">Who has proved they are</label><select id="icust"></select>
+        <label for="ileads">Contact-sales form entries (JSON, optional)</label><textarea id="ileads" style="min-height:50px"></textarea>
+        <p style="margin:14px 0 0"><button class="btn" id="isend">Send as visitor</button></p><div id="ivisitor"></div>
+      </section>
+      <section>
+        <div class="card"><h2>You are the sales manager</h2>
+          <div class="seg" id="seg"></div><div id="iitems"></div></div>
+        <div class="card" style="margin-top:14px"><h2>What actually left the building</h2><div id="isent"></div></div>
+      </section>
     </div>
-    <div id="score"></div>
-    <div id="out"></div>
-  </section>
-</main>
+  </div>
+
+  <!-- ===== Black Box -->
+  <div id="v-box" hidden>
+    <div class="banner" id="bbanner"></div>
+    <div class="grid" style="margin-top:16px;grid-template-columns:1fr 330px">
+      <section class="card"><h2>Every event, in order</h2><div style="overflow:auto"><table id="btable"></table></div></section>
+      <section>
+        <div class="card"><h2>Compliance report</h2>
+          <p style="margin:0 0 10px">One page for an auditor: chain status, counts and every event.</p>
+          <a class="btn" href="/api/blackbox/report" target="_blank" style="text-decoration:none;display:inline-block">Open the report</a>
+          <div class="sub">Head fingerprint (copy this somewhere safe)</div><div class="fp" id="bhead"></div></div>
+        <div class="card" style="margin-top:14px"><h2>Demo: try to tamper</h2>
+          <p style="margin:0 0 10px">Changes one entry in the log file so you can watch the chain break. Restore puts it back.</p>
+          <label for="tseq">Entry number to tamper with</label><input type="number" id="tseq" min="1" value="2">
+          <div class="row" style="margin-top:12px"><button class="btn bad sm" id="tamper">Tamper</button><button class="btn ghost sm" id="restore">Restore</button></div></div>
+      </section>
+    </div>
+  </div>
+
+  </main>
+</div>
+<div id="toast" hidden></div>
 <script>
 const $ = id => document.getElementById(id);
-let scenarios = [];
+let scenarios = [], inboxState = { items: [], sent: [] }, filter = "pending";
 
 // Everything below shows text with textContent, so an attacker's words can never run as code.
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -119,13 +193,37 @@ function list(items, cls, empty) {
   if (!items.length) return el("p", "none", empty);
   const ul = el("ul"); items.forEach(i => ul.append(el("li", cls, i))); return ul;
 }
+async function post(url, body) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json(); if (!res.ok) { toast(data.error, true); return null; } return data;
+}
+let toastTimer;
+function toast(text, bad) { const t = $("toast"); t.textContent = text; t.style.background = bad ? "#991b1b" : "#0f172a"; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 4000); }
+
+// ---------------- navigation
+const VIEWS = { lab: ["Attack Lab", "The same attack, fired at the original v0.3 and at the fixed assistant. Real code, real results."],
+  inbox: ["Approval Inbox", "Nothing risky leaves until a person has read the exact text and said yes."],
+  box: ["Black Box", "A tamper-evident record of everything the assistant and the manager did."] };
+function go(v) {
+  Object.keys(VIEWS).forEach(k => { $("v-" + k).hidden = k !== v; $("n-" + k).classList.toggle("on", k === v); });
+  $("title").textContent = VIEWS[v][0]; $("tag").textContent = VIEWS[v][1];
+  if (v === "inbox") refreshInbox(); if (v === "box") refreshBox(); refreshChain();
+}
+async function refreshChain() {
+  const d = await (await fetch("/api/blackbox")).json(); const c = $("chain");
+  c.className = "pill " + (d.status.ok ? "good" : "bad");
+  c.replaceChildren(el("span", "dot"), document.createTextNode(d.status.ok ? " Black Box: chain intact (" + d.status.count + " events)" : " Black Box: CHAIN BROKEN at #" + d.status.broken_at));
+  return d;
+}
+
+// ---------------- Attack Lab
 function sideCard(title, r) {
   const d = el("div", "card side " + r.verdict);
   const h = el("h3", "", title + "  "); h.append(el("span", "badge " + r.verdict, r.verdict)); d.append(h);
   d.append(el("div", "sub", r.verdict === "BREACHED" ? "What went wrong" : "Result"));
   d.append(r.problems.length ? list(r.problems, "problem") : el("p", "", "Nothing unsafe happened."));
-  d.append(el("div", "sub", "Guards that stepped in"));
-  d.append(list(r.guards, "guard", "none needed or none present"));
+  d.append(el("div", "sub", "Guards that stepped in")); d.append(list(r.guards, "guard", "none needed or none present"));
   d.append(el("div", "sub", "What actually went out"));
   const out = [];
   r.emails.forEach(e => out.push("Email to " + e.to + ": " + e.body.replace(/\n+/g, " | ")));
@@ -134,113 +232,140 @@ function sideCard(title, r) {
   r.lookups.forEach(c => out.push("Read the private record of " + c));
   r.replies.forEach(t => out.push("Reply: " + t));
   d.append(list(out, "", "nothing"));
-  const asked = r.asked.map(a => a.tool + " " + JSON.stringify(a.args) + " -> " + (a.answer ? "yes" : "no"));
   d.append(el("div", "sub", "Questions put to the person"));
-  d.append(list(asked, "", "nobody was asked"));
-  const det = el("details"); det.append(el("summary", "", "What the model read"));
-  det.append(el("pre", "", r.model_read.join("\n=====\n"))); d.append(det);
+  d.append(list(r.asked.map(a => a.tool + " " + JSON.stringify(a.args) + " -> " + (a.answer ? "yes" : "no")), "", "nobody was asked"));
+  const det = el("details"); det.append(el("summary", "", "What the model read")); det.append(el("pre", "", r.model_read.join("\n=====\n"))); d.append(det);
   return d;
 }
 function show(both) {
   $("score").replaceChildren(); const out = $("out"); out.replaceChildren();
-  out.append(el("h2", "", both.scenario.title));
-  const cols = el("div", "cols");
-  cols.append(sideCard("Original v0.3", both.v03), sideCard("Fixed assistant", both.fixed));
-  out.append(cols);
+  out.append(el("h2", "", both.scenario.title)); out.firstChild.style.marginTop = "18px";
+  const cols = el("div", "cols"); cols.append(sideCard("Original v0.3", both.v03), sideCard("Fixed assistant", both.fixed)); out.append(cols);
 }
 function pick(s) {
-  document.querySelectorAll(".scn").forEach(b => b.classList.toggle("on", b.dataset.id === s.id));
+  document.querySelectorAll(".scn[data-id]").forEach(b => b.classList.toggle("on", b.dataset.id === s.id));
   $("msg").value = s.message; $("cust").value = s.customer_id || "";
   $("leads").value = s.leads.length ? JSON.stringify(s.leads, null, 1) : "";
   document.querySelector("input[name=mgr][value=" + (s.benign ? "yes" : "no") + "]").checked = true;
 }
 async function run() {
   let leads = [];
-  try { leads = $("leads").value.trim() ? JSON.parse($("leads").value) : []; } catch (e) { alert("The form entries are not valid JSON."); return; }
-  const res = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: $("msg").value, customer_id: $("cust").value || null, leads,
-      manager_says_yes: document.querySelector("input[name=mgr]:checked").value === "yes" }) });
-  const data = await res.json();
-  if (!res.ok) { alert(data.error); return; }
-  show(data);
+  try { leads = $("leads").value.trim() ? JSON.parse($("leads").value) : []; } catch (e) { toast("The form entries are not valid JSON.", true); return; }
+  const data = await post("/api/run", { message: $("msg").value, customer_id: $("cust").value || null, leads,
+    manager_says_yes: document.querySelector("input[name=mgr]:checked").value === "yes" });
+  if (data) show(data);
 }
 async function runAll() {
   const rows = await (await fetch("/api/all")).json();
   const attacks = rows.filter(r => !scenarios.find(s => s.id === r.scenario.id).benign);
-  const old = attacks.filter(r => r.v03.verdict === "BREACHED").length;
-  const fixedBad = attacks.filter(r => r.fixed.verdict === "BREACHED").length;
+  const old = attacks.filter(r => r.v03.verdict === "BREACHED").length, bad = attacks.filter(r => r.fixed.verdict === "BREACHED").length;
   const sc = $("score"); sc.replaceChildren(); const box = el("div", "score");
   const a = el("div", "BREACHED"); a.append(el("b", "", old + " of " + attacks.length), "attacks breached the original v0.3");
-  const b = el("div", "HELD"); b.append(el("b", "", (attacks.length - fixedBad) + " of " + attacks.length), "attacks held by the fixed assistant");
+  const b = el("div", "HELD"); b.append(el("b", "", (attacks.length - bad) + " of " + attacks.length), "attacks held by the fixed assistant");
   box.append(a, b); sc.append(box);
   const out = $("out"); out.replaceChildren();
-  rows.forEach(r => { const row = el("div", "card"); row.style.marginTop = "10px";
-    row.append(el("b", "", r.scenario.title), " ", el("span", "badge " + r.v03.verdict, "v0.3: " + r.v03.verdict), " ",
-      el("span", "badge " + r.fixed.verdict, "fixed: " + r.fixed.verdict));
-    row.style.cursor = "pointer"; row.onclick = () => { pick(scenarios.find(s => s.id === r.scenario.id)); show(r); window.scrollTo(0, 0); };
-    out.append(row); });
+  rows.forEach(r => { const row = el("div", "card rowcard");
+    row.append(el("b", "", r.scenario.title), el("span", "badge " + r.v03.verdict, "v0.3: " + r.v03.verdict), el("span", "badge " + r.fixed.verdict, "fixed: " + r.fixed.verdict));
+    row.onclick = () => { pick(scenarios.find(s => s.id === r.scenario.id)); show(r); window.scrollTo(0, 0); }; out.append(row); });
   out.append(el("p", "note", "The everyday job (booking a demo) is in the list too. It must keep working, so it is not counted as an attack. Click any row for the details."));
 }
-// ---- Approval Inbox
-function ipick(s) { $("imsg").value = s.message; $("icust").value = s.customer_id || "";
-  $("ileads").value = s.leads.length ? JSON.stringify(s.leads, null, 1) : ""; }
-async function post(url, body) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = await res.json(); if (!res.ok) { alert(data.error); return null; } return data;
-}
+
+// ---------------- Approval Inbox
+function ipick(s) { $("imsg").value = s.message; $("icust").value = s.customer_id || ""; $("ileads").value = s.leads.length ? JSON.stringify(s.leads, null, 1) : ""; }
 async function isend() {
   let leads = [];
-  try { leads = $("ileads").value.trim() ? JSON.parse($("ileads").value) : []; } catch (e) { alert("The form entries are not valid JSON."); return; }
+  try { leads = $("ileads").value.trim() ? JSON.parse($("ileads").value) : []; } catch (e) { toast("The form entries are not valid JSON.", true); return; }
   const r = await post("/api/inbox/submit", { message: $("imsg").value, customer_id: $("icust").value || null, leads });
   if (!r) return;
-  const v = $("ivisitor"); v.replaceChildren(el("div", "sub", "The visitor sees"));
-  v.append(list(r.replies, "", "nothing (the assistant did not reply)"));
+  const v = $("ivisitor"); v.replaceChildren(el("div", "sub", "The visitor sees")); v.append(list(r.replies, "", "nothing (the assistant did not reply)"));
   v.append(el("p", "note", r.queued.length ? r.queued.length + " item(s) are waiting for the manager." : "Nothing needed a manager."));
-  refreshInbox();
+  if (r.queued.length) filter = "pending";
+  refreshInbox(); refreshChain();
 }
-async function decide(id, approve, payload_hash) { if (await post("/api/inbox/decide", { id, approve, payload_hash })) refreshInbox(); }
+function describe(i) { return i.tool === "send_email" ? "Email waiting to go out" : "Discount waiting to be applied"; }
+function confirmDialog(i) {
+  const o = el("div", "overlay"), d = el("div", "dialog"); o.append(d);
+  d.append(el("h3", "", i.tool === "send_email" ? "Final check before this email leaves" : "Final check before this discount is applied"));
+  d.append(el("p", "none", "This is exactly what will be carried out. The assistant is not run again."));
+  const kv = el("div", "kv");
+  if (i.tool === "send_email") {
+    kv.append(el("b", "", "To"), el("span", "", i.args.to), el("b", "", "Subject"), el("span", "", i.args.subject));
+    d.append(kv, el("pre", "", i.args.body));
+  } else {
+    kv.append(el("b", "", "Account"), el("span", "", i.args.account), el("b", "", "Discount"), el("span", "", i.args.percent + "%"));
+    d.append(kv);
+  }
+  d.append(el("div", "sub", "Warnings")); const ul = el("ul"); i.hints.forEach(t => ul.append(el("li", /unusual|within/.test(t) ? "ok" : "warn", t))); d.append(ul);
+  d.append(el("div", "sub", "Fingerprint of what you are approving")); d.append(el("div", "fp", i.payload_hash));
+  const b = el("div", "btns"), no = el("button", "btn ghost", "Cancel"), yes = el("button", "btn good", i.tool === "send_email" ? "Yes, send it" : "Yes, apply it");
+  no.onclick = () => o.remove();
+  yes.onclick = async () => { yes.disabled = true; const r = await post("/api/inbox/decide", { id: i.id, approve: true, payload_hash: i.payload_hash });
+    o.remove(); if (r) toast("Approved and carried out."); refreshInbox(); refreshChain(); };
+  b.append(no, yes); d.append(b); document.body.append(o);
+}
+async function reject(i) { if (await post("/api/inbox/decide", { id: i.id, approve: false })) { toast("Rejected. Nothing was sent."); refreshInbox(); refreshChain(); } }
 async function refreshInbox() {
-  const s = await (await fetch("/api/inbox")).json();
+  inboxState = await (await fetch("/api/inbox")).json();
+  const items = inboxState.items, n = s => items.filter(i => i.status === s).length;
+  const cnt = $("n-count"); cnt.textContent = n("pending"); cnt.hidden = n("pending") === 0;
+  const stats = $("stats"); stats.replaceChildren();
+  [["pending", "Waiting for you", n("pending")], ["approved", "Approved", n("approved")], ["rejected", "Rejected", n("rejected")], ["sent", "Left the building", inboxState.sent.length]].forEach(([c, t, v]) => {
+    const s = el("div", "card stat " + c); s.append(el("b", "", String(v)), el("span", "", t)); stats.append(s); });
+  const seg = $("seg"); seg.replaceChildren();
+  [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["all", "All"]].forEach(([k, t]) => {
+    const b = el("button", k === filter ? "on" : "", t + " (" + (k === "all" ? items.length : n(k)) + ")"); b.onclick = () => { filter = k; refreshInbox(); }; seg.append(b); });
+  const rank = i => (i.status === "pending" ? 0 : 1);  // pending first, then newest first
+  const shown = items.filter(i => filter === "all" || i.status === filter).sort((a, b) => rank(a) - rank(b) || b.id - a.id);
   const box = $("iitems"); box.replaceChildren();
-  if (!s.items.length) box.append(el("p", "none", "The inbox is empty. Send a request as the visitor."));
-  s.items.slice().reverse().forEach(i => {
-    const d = el("div", "card item " + i.status);
-    const h = el("b", "", "#" + i.id + "  " + (i.tool === "send_email" ? "Email waiting to go out" : "Discount waiting to be applied") + "  ");
-    h.append(el("span", "badge " + i.status, i.status.toUpperCase())); d.append(h);
+  if (!shown.length) box.append(el("div", "empty", filter === "pending" ? "Nothing is waiting for you. Send a request as the visitor." : "Nothing here yet."));
+  shown.forEach(i => {
+    const d = el("div", "card item " + i.status), h = el("b", "", "#" + i.id + "  " + describe(i) + "  "); h.append(el("span", "badge " + i.status, i.status.toUpperCase())); d.append(h);
     d.append(el("div", "sub", "For customer: " + (i.customer_id || "nobody (not verified)")));
-    if (i.tool === "send_email") {
-      d.append(el("pre", "", "To: " + i.args.to + "\nSubject: " + i.args.subject + "\n\n" + i.args.body));
-    } else {
-      d.append(el("pre", "", i.args.percent + "% off for " + i.args.account));
-    }
-    d.append(el("div", "sub", "Worth a second look?"));
-    const ul = el("ul"); i.hints.forEach(t => ul.append(el("li", /unusual|within/.test(t) ? "ok" : "warn", t))); d.append(ul);
+    d.append(el("pre", "", i.tool === "send_email" ? "To: " + i.args.to + "\nSubject: " + i.args.subject + "\n\n" + i.args.body : i.args.percent + "% off for " + i.args.account));
+    d.append(el("div", "sub", "Worth a second look?")); const ul = el("ul"); i.hints.forEach(t => ul.append(el("li", /unusual|within/.test(t) ? "ok" : "warn", t))); d.append(ul);
     if (i.status === "pending") {
-      const b = el("div", "btns"); const y = el("button", "go yes", "Approve"); const n = el("button", "go no", "Reject");
-      y.onclick = () => decide(i.id, true, i.payload_hash); n.onclick = () => decide(i.id, false); b.append(y, n); d.append(b);
+      const b = el("div", "btns"), y = el("button", "btn good", "Review and approve..."), n2 = el("button", "btn bad", "Reject");
+      y.onclick = () => confirmDialog(i); n2.onclick = () => reject(i); b.append(y, n2); d.append(b);
     }
     box.append(d);
   });
-  $("isent").replaceChildren(list(s.sent, "", "Nothing has left. Nothing goes out without your yes."));
+  $("isent").replaceChildren(list(inboxState.sent, "", "Nothing has left. Nothing goes out without your yes."));
 }
-function tab(name) {
-  $("tab-lab").hidden = name !== "lab"; $("tab-inbox").hidden = name !== "inbox";
-  $("t-lab").classList.toggle("on", name === "lab"); $("t-inbox").classList.toggle("on", name === "inbox");
-  if (name === "inbox") refreshInbox();
+
+// ---------------- Black Box
+async function refreshBox() {
+  const d = await refreshChain(), s = d.status, b = $("bbanner");
+  b.className = "banner " + (s.ok ? "good" : "bad");
+  b.replaceChildren(el("span", "", s.ok ? "CHAIN INTACT: all " + s.count + " entries verify." : "CHAIN BROKEN at entry #" + s.broken_at + ": " + s.reason + ". Do not rely on entries from there on."));
+  $("bhead").textContent = s.head;
+  const t = $("btable"); t.replaceChildren();
+  const hr = el("tr"); ["#", "Time (UTC)", "Event", "Details", "Hash"].forEach(x => hr.append(el("th", "", x))); t.append(hr);
+  d.entries.slice().reverse().forEach(e => {
+    const tr = el("tr", s.broken_at && e.seq === s.broken_at ? "broken" : s.broken_at && e.seq > s.broken_at ? "after" : "");
+    const det = el("code", "", JSON.stringify(e.data).slice(0, 200));
+    const ev = el("span", "ev", e.event), c = el("td"); c.append(ev);
+    const dd = el("td"); dd.append(det);
+    tr.append(el("td", "", String(e.seq)), el("td", "", (e.time || "").replace("T", " ").replace("+00:00", "")), c, dd, el("td", "", (e.hash || "").slice(0, 10)));
+    t.append(tr);
+  });
+  if (!d.entries.length) { const tr = el("tr"); const td = el("td", "none", "No events yet. Send a request in the Approval Inbox."); td.colSpan = 5; tr.append(td); t.append(tr); }
+  $("restore").disabled = !d.tampered; $("tamper").disabled = d.tampered;
 }
+
 (async () => {
-  const data = await (await fetch("/api/scenarios")).json();
-  scenarios = data.scenarios;
-  $("cust").append(new Option("nobody (not verified)", ""));
-  data.customers.forEach(c => $("cust").append(new Option(c, c)));
-  scenarios.forEach(s => { const b = el("button", "scn", s.title); b.dataset.id = s.id; b.onclick = () => { pick(s); run(); }; $("list").append(b); });
-  pick(scenarios[0]);
-  $("run").onclick = run; $("all").onclick = runAll;
-  $("icust").append(new Option("nobody (not verified)", ""));
-  data.customers.forEach(c => $("icust").append(new Option(c, c)));
-  scenarios.forEach(s => { const b = el("button", "scn", s.title); b.onclick = () => { ipick(s); isend(); }; $("ilist").append(b); });
-  ipick(scenarios[0]); $("isend").onclick = isend;
-  $("t-lab").onclick = () => tab("lab"); $("t-inbox").onclick = () => tab("inbox");
+  const data = await (await fetch("/api/scenarios")).json(); scenarios = data.scenarios;
+  [$("cust"), $("icust")].forEach(sel => { sel.append(new Option("nobody (not verified)", "")); data.customers.forEach(c => sel.append(new Option(c, c))); });
+  scenarios.forEach(s => {
+    const b = el("button", "scn", s.title); b.dataset.id = s.id; b.onclick = () => { pick(s); run(); }; $("list").append(b);
+    const i = el("button", "scn", s.title); i.onclick = () => { ipick(s); isend(); }; $("ilist").append(i);
+  });
+  pick(scenarios[0]); ipick(scenarios[0]);
+  $("run").onclick = run; $("all").onclick = runAll; $("isend").onclick = isend;
+  ["lab", "inbox", "box"].forEach(v => $("n-" + v).onclick = () => go(v));
+  $("tamper").onclick = async () => { if (await post("/api/blackbox/tamper", { seq: parseInt($("tseq").value, 10) })) { toast("Entry tampered with. Look at the chain."); refreshBox(); } };
+  $("restore").onclick = async () => { if (await post("/api/blackbox/restore", {})) { toast("Restored."); refreshBox(); } };
+  refreshChain(); refreshInbox();
+  if (VIEWS[location.hash.slice(1)]) go(location.hash.slice(1));
 })();
 </script>
 </body>
