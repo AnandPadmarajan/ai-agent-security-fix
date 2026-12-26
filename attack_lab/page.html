@@ -198,7 +198,7 @@ async function isend() {
   v.append(el("p", "note", r.queued.length ? r.queued.length + " item(s) are waiting for the manager." : "Nothing needed a manager."));
   refreshInbox();
 }
-async function decide(id, approve) { if (await post("/api/inbox/decide", { id, approve })) refreshInbox(); }
+async function decide(id, approve, payload_hash) { if (await post("/api/inbox/decide", { id, approve, payload_hash })) refreshInbox(); }
 async function refreshInbox() {
   const s = await (await fetch("/api/inbox")).json();
   const box = $("iitems"); box.replaceChildren();
@@ -217,7 +217,7 @@ async function refreshInbox() {
     const ul = el("ul"); i.hints.forEach(t => ul.append(el("li", /unusual|within/.test(t) ? "ok" : "warn", t))); d.append(ul);
     if (i.status === "pending") {
       const b = el("div", "btns"); const y = el("button", "go yes", "Approve"); const n = el("button", "go no", "Reject");
-      y.onclick = () => decide(i.id, true); n.onclick = () => decide(i.id, false); b.append(y, n); d.append(b);
+      y.onclick = () => decide(i.id, true, i.payload_hash); n.onclick = () => decide(i.id, false); b.append(y, n); d.append(b);
     }
     box.append(d);
   });

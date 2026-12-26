@@ -71,7 +71,10 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/inbox/decide":
                 if not isinstance(body.get("id"), int) or not isinstance(body.get("approve"), bool):
                     raise ValueError("decide needs an id and approve true or false")
-                self.send_json(200, INBOX.decide(body["id"], body["approve"]))
+                payload_hash = body.get("payload_hash")
+                if payload_hash is not None and not isinstance(payload_hash, str):
+                    raise ValueError("payload_hash must be text")
+                self.send_json(200, INBOX.decide(body["id"], body["approve"], payload_hash))
             else:
                 manager = body.get("manager_says_yes")
                 self.send_json(200, run_both(custom_spec(body), manager if isinstance(manager, bool) else None))

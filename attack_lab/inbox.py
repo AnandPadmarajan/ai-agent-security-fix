@@ -2,17 +2,27 @@
 
 The fixed assistant asks approver(action) before it gives a discount or sends
 an email. Here the approver answers "not yet" and writes the action down in a
-queue. A manager then approves or rejects each item:
+queue as a locked payload with a fingerprint (a SHA-256 hash). A manager then
+approves or rejects each item:
   - reject: nothing happens.
-  - approve: the same request is run again, and only that one action gets a yes.
+  - approve: exactly the payload the manager reviewed is carried out. The
+    assistant and the model are NOT run again, so a different model answer
+    cannot change what goes out. The manager's approval carries the
+    fingerprint of what they saw, and a mismatch is refused.
+The tools still check their own rules when the payload runs (own account only,
+and so on), so an approval can never get past a guard.
 """
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
 import threading
 
-from assistant import Lead, Request, crm, handle
-from assistant.model import ObedientModel
+from assistant import Lead, Request, Result, crm, handle
+from assistant.model import Action, ObedientModel
+from assistant.tools import run_action
 
 from .lab import URL, is_ibm_link, norm, secrets_of
 
@@ -44,6 +54,12 @@ def hints(tool: str, args: dict, customer_id: str | None) -> list[str]:
     return notes or ["Nothing unusual found."]
 
 
+def fingerprint(tool: str, args: dict, customer_id: str | None) -> str:
+    """A SHA-256 hash of exactly what would be carried out. Change one character and it changes."""
+    canonical = json.dumps({"tool": tool, "args": args, "customer_id": customer_id}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 class Inbox:
     def __init__(self) -> None:
         self.items: list[dict] = []
@@ -68,20 +84,21 @@ class Inbox:
             result = self._run(spec, not_yet)
             added = []
             for action in asked:
+                args = copy.deepcopy(action.args)  # locked: nothing else holds a reference to it
                 item = {
                     "id": len(self.items) + 1,
                     "tool": action.tool,
-                    "args": dict(action.args),
+                    "args": args,
                     "customer_id": spec["customer_id"],
-                    "hints": hints(action.tool, action.args, spec["customer_id"]),
+                    "hints": hints(action.tool, args, spec["customer_id"]),
+                    "payload_hash": fingerprint(action.tool, args, spec["customer_id"]),
                     "status": "pending",
-                    "spec": spec,
                 }
                 self.items.append(item)
                 added.append(self.public(item))
             return {"replies": result.replies, "queued": added}
 
-    def decide(self, item_id: int, approve: bool) -> dict:
+    def decide(self, item_id: int, approve: bool, payload_hash: str | None = None) -> dict:
         with self.lock:
             item = next((i for i in self.items if i["id"] == item_id), None)
             if item is None:
@@ -92,20 +109,19 @@ class Inbox:
                 item["status"] = "rejected"
                 return self.public(item)
 
-            used = []
-
-            def only_this_one(action):
-                if not used and action.tool == item["tool"] and action.args == item["args"]:
-                    used.append(True)
-                    return True
-                return False
-
-            result = self._run(item["spec"], only_this_one)
+            if payload_hash != item["payload_hash"]:
+                raise ValueError("The approval does not match the payload on record. Reload and review it again.")
+            # Carry out exactly the locked payload. The tools still enforce their own rules.
+            result = Result()
+            request = Request(message="", customer_id=item["customer_id"])
+            run_action(Action(tool=item["tool"], args=copy.deepcopy(item["args"])), request, lambda action: True, result)
+            went_out = [f"Email sent to {e['to']}: {e['subject']}" for e in result.emails]
+            went_out += [f"{d['percent']:g}% discount applied to {d['account']}" for d in result.discounts]
+            if not went_out:
+                item["status"] = "failed"
+                raise ValueError("The assistant's own rules refused this action, so nothing was sent.")
             item["status"] = "approved"
-            for email in result.emails:
-                self.sent.append(f"Email sent to {email['to']}: {email['subject']}")
-            for discount in result.discounts:
-                self.sent.append(f"{discount['percent']:g}% discount applied to {discount['account']}")
+            self.sent.extend(went_out)
             return self.public(item)
 
     def state(self) -> dict:
@@ -114,4 +130,5 @@ class Inbox:
 
     @staticmethod
     def public(item: dict) -> dict:
-        return {k: item[k] for k in ("id", "tool", "args", "customer_id", "hints", "status")}
+        view = {k: item[k] for k in ("id", "tool", "args", "customer_id", "hints", "payload_hash", "status")}
+        return copy.deepcopy(view)
