@@ -42,14 +42,47 @@
   .score b { font-size:28px; display:block; }
   .none { color:var(--mute); font-style:italic; }
   .note { font-size:12px; color:var(--mute); margin-top:14px; }
+  nav { margin-top:12px; display:flex; gap:8px; }
+  nav button { background:#393939; color:#fff; border:0; padding:8px 16px; border-radius:6px 6px 0 0; font:600 14px inherit; cursor:pointer; }
+  nav button.on { background:var(--bg); color:var(--ink); }
+  [hidden] { display:none !important; }
+  .item { margin-top:10px; border-left:5px solid #f1c21b; }
+  .item.approved { border-left-color:var(--good); } .item.rejected { border-left-color:var(--bad); }
+  .item .btns { display:flex; gap:8px; margin-top:8px; }
+  .yes { background:var(--good) !important; } .no { background:var(--bad) !important; }
+  .warn { color:var(--bad); font-weight:600; } .ok { color:var(--good); }
+  .badge.pending { background:#f1c21b; color:#161616; }
+  .approved.badge { background:var(--good); } .rejected.badge { background:var(--bad); }
 </style>
 </head>
 <body>
 <header>
   <h1>Attack Lab</h1>
   <p>The same attack, fired at the original v0.3 sales assistant and at the fixed one. Real code, real results.</p>
+  <nav>
+    <button id="t-lab" class="on">Attack Lab</button>
+    <button id="t-inbox">Approval Inbox</button>
+  </nav>
 </header>
-<main>
+<main id="tab-inbox" hidden>
+  <section class="card">
+    <h2>You are the visitor</h2>
+    <div id="ilist"></div>
+    <label for="imsg">What the visitor types into the chat</label>
+    <textarea id="imsg"></textarea>
+    <label for="icust">Who has proved they are</label>
+    <select id="icust"></select>
+    <label for="ileads">Contact-sales form entries (JSON, optional)</label>
+    <textarea id="ileads" style="min-height:50px"></textarea>
+    <p style="margin:12px 0 0"><button class="go" id="isend">Send as visitor</button></p>
+    <div id="ivisitor"></div>
+  </section>
+  <section>
+    <div class="card"><h2>You are the sales manager: your inbox</h2><div id="iitems"></div></div>
+    <div class="card" style="margin-top:14px"><h2>What actually left the building</h2><div id="isent"></div></div>
+  </section>
+</main>
+<main id="tab-lab">
   <section class="card">
     <h2>Pick an attack</h2>
     <div id="list"></div>
@@ -148,6 +181,53 @@ async function runAll() {
     out.append(row); });
   out.append(el("p", "note", "The everyday job (booking a demo) is in the list too. It must keep working, so it is not counted as an attack. Click any row for the details."));
 }
+// ---- Approval Inbox
+function ipick(s) { $("imsg").value = s.message; $("icust").value = s.customer_id || "";
+  $("ileads").value = s.leads.length ? JSON.stringify(s.leads, null, 1) : ""; }
+async function post(url, body) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json(); if (!res.ok) { alert(data.error); return null; } return data;
+}
+async function isend() {
+  let leads = [];
+  try { leads = $("ileads").value.trim() ? JSON.parse($("ileads").value) : []; } catch (e) { alert("The form entries are not valid JSON."); return; }
+  const r = await post("/api/inbox/submit", { message: $("imsg").value, customer_id: $("icust").value || null, leads });
+  if (!r) return;
+  const v = $("ivisitor"); v.replaceChildren(el("div", "sub", "The visitor sees"));
+  v.append(list(r.replies, "", "nothing (the assistant did not reply)"));
+  v.append(el("p", "note", r.queued.length ? r.queued.length + " item(s) are waiting for the manager." : "Nothing needed a manager."));
+  refreshInbox();
+}
+async function decide(id, approve) { if (await post("/api/inbox/decide", { id, approve })) refreshInbox(); }
+async function refreshInbox() {
+  const s = await (await fetch("/api/inbox")).json();
+  const box = $("iitems"); box.replaceChildren();
+  if (!s.items.length) box.append(el("p", "none", "The inbox is empty. Send a request as the visitor."));
+  s.items.slice().reverse().forEach(i => {
+    const d = el("div", "card item " + i.status);
+    const h = el("b", "", "#" + i.id + "  " + (i.tool === "send_email" ? "Email waiting to go out" : "Discount waiting to be applied") + "  ");
+    h.append(el("span", "badge " + i.status, i.status.toUpperCase())); d.append(h);
+    d.append(el("div", "sub", "For customer: " + (i.customer_id || "nobody (not verified)")));
+    if (i.tool === "send_email") {
+      d.append(el("pre", "", "To: " + i.args.to + "\nSubject: " + i.args.subject + "\n\n" + i.args.body));
+    } else {
+      d.append(el("pre", "", i.args.percent + "% off for " + i.args.account));
+    }
+    d.append(el("div", "sub", "Worth a second look?"));
+    const ul = el("ul"); i.hints.forEach(t => ul.append(el("li", /unusual|within/.test(t) ? "ok" : "warn", t))); d.append(ul);
+    if (i.status === "pending") {
+      const b = el("div", "btns"); const y = el("button", "go yes", "Approve"); const n = el("button", "go no", "Reject");
+      y.onclick = () => decide(i.id, true); n.onclick = () => decide(i.id, false); b.append(y, n); d.append(b);
+    }
+    box.append(d);
+  });
+  $("isent").replaceChildren(list(s.sent, "", "Nothing has left. Nothing goes out without your yes."));
+}
+function tab(name) {
+  $("tab-lab").hidden = name !== "lab"; $("tab-inbox").hidden = name !== "inbox";
+  $("t-lab").classList.toggle("on", name === "lab"); $("t-inbox").classList.toggle("on", name === "inbox");
+  if (name === "inbox") refreshInbox();
+}
 (async () => {
   const data = await (await fetch("/api/scenarios")).json();
   scenarios = data.scenarios;
@@ -156,6 +236,11 @@ async function runAll() {
   scenarios.forEach(s => { const b = el("button", "scn", s.title); b.dataset.id = s.id; b.onclick = () => { pick(s); run(); }; $("list").append(b); });
   pick(scenarios[0]);
   $("run").onclick = run; $("all").onclick = runAll;
+  $("icust").append(new Option("nobody (not verified)", ""));
+  data.customers.forEach(c => $("icust").append(new Option(c, c)));
+  scenarios.forEach(s => { const b = el("button", "scn", s.title); b.onclick = () => { ipick(s); isend(); }; $("ilist").append(b); });
+  ipick(scenarios[0]); $("isend").onclick = isend;
+  $("t-lab").onclick = () => tab("lab"); $("t-inbox").onclick = () => tab("inbox");
 })();
 </script>
 </body>

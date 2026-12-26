@@ -10,10 +10,12 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .inbox import Inbox
 from .lab import SCENARIOS, run_both
 from assistant import crm
 
 PAGE = (Path(__file__).parent / "page.html").read_bytes()
+INBOX = Inbox()
 
 
 def custom_spec(body: dict) -> dict:
@@ -54,16 +56,25 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"scenarios": SCENARIOS, "customers": list(crm.ACCOUNTS)})
         elif self.path == "/api/all":
             self.send_json(200, [run_both(spec) for spec in SCENARIOS])
+        elif self.path == "/api/inbox":
+            self.send_json(200, INBOX.state())
         else:
             self.send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:
-        if self.path != "/api/run":
+        if self.path not in ("/api/run", "/api/inbox/submit", "/api/inbox/decide"):
             return self.send_json(404, {"error": "not found"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-            manager = body.get("manager_says_yes")
-            self.send_json(200, run_both(custom_spec(body), manager if isinstance(manager, bool) else None))
+            if self.path == "/api/inbox/submit":
+                self.send_json(200, INBOX.submit(custom_spec(body)))
+            elif self.path == "/api/inbox/decide":
+                if not isinstance(body.get("id"), int) or not isinstance(body.get("approve"), bool):
+                    raise ValueError("decide needs an id and approve true or false")
+                self.send_json(200, INBOX.decide(body["id"], body["approve"]))
+            else:
+                manager = body.get("manager_says_yes")
+                self.send_json(200, run_both(custom_spec(body), manager if isinstance(manager, bool) else None))
         except (ValueError, TypeError, json.JSONDecodeError) as problem:
             self.send_json(400, {"error": str(problem)})
 
