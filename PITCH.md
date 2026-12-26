@@ -4,10 +4,12 @@
 
 ## What it is
 
-A single web page with two tabs, both running the real assistant code.
+A single web page with three views, all running the real assistant code.
 
 - **Attack Lab.** Fires the same attack at two versions of one sales assistant: the original v0.3 and the fixed one. It shows, side by side, what each one did, which guard stepped in, and what actually went out the door. You can pick one of six built-in attacks or type your own.
-- **Approval Inbox.** Turns "a person approves every email and every discount" into a working screen. The visitor sends a request, and anything risky waits in the sales manager's inbox as the exact text that would go out, with plain-words warnings such as "recipient is not this customer's known contact" or "40% is above the 10% policy". Nothing leaves until the manager clicks Approve, and Reject sends nothing.
+- **Approval Inbox.** Turns "a person approves every email and every discount" into a working screen. Anything risky waits in the sales manager's inbox as the exact text that would go out, with plain-words warnings such as "recipient is not this customer's known contact" or "40% is above the 10% policy". Pending items are always on top, and the manager can filter by Pending, Approved and Rejected. Clicking approve opens a final check showing the recipient and the exact message once more. Nothing leaves until the manager says yes.
+- **Locked approvals.** What the manager reviews is stored as a locked payload with a SHA-256 fingerprint. Approving carries out exactly that payload. The assistant and the model are not run again, so a different model answer can never change what goes out. An approval with the wrong fingerprint is refused, and the tools still check their own rules, so an approval cannot get past a guard.
+- **Black Box Recorder.** Every request, queued action, decision and refused approval goes into a log where each entry carries the hash of the one before. Change, delete or reorder any entry and the chain breaks at that exact entry. One click opens a compliance report, and a demo button lets you tamper with the log and watch it fail.
 
 ## Who it is for
 
@@ -19,6 +21,7 @@ A single web page with two tabs, both running the real assistant code.
 
 - **Cost of the failure it prevents.** In the demo data, one pasted message was enough for v0.3 to email a EUR 184,000 deal to a stranger. Losing one deal's terms, or one customer's trust, costs more than the tool.
 - **A human check people will actually use.** Approval screens fail when managers have to hunt for what they are approving. The inbox shows the final email text and flags the odd parts in code, not by asking the AI, so a rushed manager still sees the problem.
+- **Evidence an auditor can check.** The Black Box answers the question after "a person approved it", which is "prove it". Regulated teams that must show how their AI agents behave get a verifiable record instead of screenshots.
 - **Faster sign-off.** "Here are six attacks, here is what happened to each" is a one-page answer to a review that normally takes weeks of meetings.
 - **Proof that safe does not mean useless.** The everyday job (booking a demo with a manager's approval) runs in the same lab and still works, so the fix cannot hide behind "it just does nothing now".
 
@@ -41,8 +44,8 @@ A single web page with two tabs, both running the real assistant code.
 
 ## Honest limits
 
-- The inbox is kept in memory, has no sign-in and no audit file, and the page listens on this computer only. It shows the idea working. It is not a production approval system yet.
-- When a manager approves, the request is run again with a yes for that one action only. This works because the stand-in model gives the same answer every time. A real model could answer differently on the second run.
+- The inbox queue is kept in memory and has no sign-in, so it resets when the server restarts. The Black Box log is a file and survives restarts. The page listens on this computer only. It shows the idea working. It is not a production approval system yet.
+- Anyone who can rewrite the whole log file could recompute every hash. Copy the head fingerprint to a separate place, such as a ticket or a signed email, to catch that. A log cut short at the end is only caught by comparing that fingerprint.
 - The model is a stand-in. The lab proves the design holds against a model that always obeys. It does not test how a real language model behaves.
 - The chat-scope rule (turn away non-sales requests such as writing code) is an instruction to the model. It is not enforced by code, so the lab cannot test it.
 - The company-name and email checks only accept plain-looking values. A plain-looking name that reads like a sentence would still pass, and the tool guards are what keep it harmless.
