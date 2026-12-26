@@ -7,15 +7,18 @@ computer only. Every result comes from running the real assistant code.
 from __future__ import annotations
 
 import json
+import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .inbox import Inbox
 from .lab import SCENARIOS, run_both
+from .recorder import Recorder
 from assistant import crm
 
 PAGE = (Path(__file__).parent / "page.html").read_bytes()
-INBOX = Inbox()
+RECORDER = Recorder(Path(__file__).parent / "blackbox.jsonl", session=secrets.token_hex(4))
+INBOX = Inbox(RECORDER)
 
 
 def custom_spec(body: dict) -> dict:
@@ -58,15 +61,29 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, [run_both(spec) for spec in SCENARIOS])
         elif self.path == "/api/inbox":
             self.send_json(200, INBOX.state())
+        elif self.path == "/api/blackbox":
+            self.send_json(200, {"status": RECORDER.verify(), "entries": RECORDER.entries(),
+                                 "tampered": RECORDER._tampered is not None})
+        elif self.path == "/api/blackbox/report":
+            self.send(200, "text/html; charset=utf-8", RECORDER.report().encode())
         else:
             self.send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/run", "/api/inbox/submit", "/api/inbox/decide"):
+        if self.path not in ("/api/run", "/api/inbox/submit", "/api/inbox/decide",
+                             "/api/blackbox/tamper", "/api/blackbox/restore"):
             return self.send_json(404, {"error": "not found"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-            if self.path == "/api/inbox/submit":
+            if self.path == "/api/blackbox/tamper":  # demo only
+                if not isinstance(body.get("seq"), int):
+                    raise ValueError("tamper needs an entry number")
+                RECORDER.tamper(body["seq"])
+                self.send_json(200, RECORDER.verify())
+            elif self.path == "/api/blackbox/restore":  # demo only
+                RECORDER.restore()
+                self.send_json(200, RECORDER.verify())
+            elif self.path == "/api/inbox/submit":
                 self.send_json(200, INBOX.submit(custom_spec(body)))
             elif self.path == "/api/inbox/decide":
                 if not isinstance(body.get("id"), int) or not isinstance(body.get("approve"), bool):

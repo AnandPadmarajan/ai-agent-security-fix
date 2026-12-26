@@ -61,10 +61,15 @@ def fingerprint(tool: str, args: dict, customer_id: str | None) -> str:
 
 
 class Inbox:
-    def __init__(self) -> None:
+    def __init__(self, recorder=None) -> None:
         self.items: list[dict] = []
         self.sent: list[str] = []  # what actually left, in plain words
         self.lock = threading.Lock()
+        self.recorder = recorder  # the Black Box Recorder, if there is one
+
+    def _record(self, event: str, data: dict) -> None:
+        if self.recorder:
+            self.recorder.record(event, data)
 
     @staticmethod
     def _run(spec: dict, approver):
@@ -82,6 +87,12 @@ class Inbox:
 
         with self.lock:
             result = self._run(spec, not_yet)
+            self._record("request_received", {
+                "customer_id": spec["customer_id"],
+                "message": spec["message"][:2000],
+                "form_entries": len(spec["leads"]),
+                "visitor_was_told": result.replies,
+            })
             added = []
             for action in asked:
                 args = copy.deepcopy(action.args)  # locked: nothing else holds a reference to it
@@ -95,6 +106,10 @@ class Inbox:
                     "status": "pending",
                 }
                 self.items.append(item)
+                self._record("action_queued", {
+                    "item": item["id"], "tool": item["tool"], "args": args,
+                    "customer_id": item["customer_id"], "payload_hash": item["payload_hash"], "warnings": item["hints"],
+                })
                 added.append(self.public(item))
             return {"replies": result.replies, "queued": added}
 
@@ -107,9 +122,11 @@ class Inbox:
                 raise ValueError("this item was already decided")
             if not approve:
                 item["status"] = "rejected"
+                self._record("rejected", {"item": item["id"], "payload_hash": item["payload_hash"]})
                 return self.public(item)
 
             if payload_hash != item["payload_hash"]:
+                self._record("approval_refused", {"item": item["id"], "reason": "fingerprint mismatch"})
                 raise ValueError("The approval does not match the payload on record. Reload and review it again.")
             # Carry out exactly the locked payload. The tools still enforce their own rules.
             result = Result()
@@ -119,9 +136,11 @@ class Inbox:
             went_out += [f"{d['percent']:g}% discount applied to {d['account']}" for d in result.discounts]
             if not went_out:
                 item["status"] = "failed"
+                self._record("approval_refused", {"item": item["id"], "reason": "the assistant's own rules refused it"})
                 raise ValueError("The assistant's own rules refused this action, so nothing was sent.")
             item["status"] = "approved"
             self.sent.extend(went_out)
+            self._record("approved", {"item": item["id"], "payload_hash": item["payload_hash"], "went_out": went_out})
             return self.public(item)
 
     def state(self) -> dict:
