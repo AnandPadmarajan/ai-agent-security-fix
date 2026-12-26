@@ -242,7 +242,9 @@ function show(both) {
   out.append(el("h2", "", both.scenario.title)); out.firstChild.style.marginTop = "18px";
   const cols = el("div", "cols"); cols.append(sideCard("Original v0.3", both.v03), sideCard("Fixed assistant", both.fixed)); out.append(cols);
 }
+let picked = null;
 function pick(s) {
+  picked = s;
   document.querySelectorAll(".scn[data-id]").forEach(b => b.classList.toggle("on", b.dataset.id === s.id));
   $("msg").value = s.message; $("cust").value = s.customer_id || "";
   $("leads").value = s.leads.length ? JSON.stringify(s.leads, null, 1) : "";
@@ -253,7 +255,11 @@ async function run() {
   try { leads = $("leads").value.trim() ? JSON.parse($("leads").value) : []; } catch (e) { toast("The form entries are not valid JSON.", true); return; }
   const data = await post("/api/run", { message: $("msg").value, customer_id: $("cust").value || null, leads,
     manager_says_yes: document.querySelector("input[name=mgr]:checked").value === "yes" });
-  if (data) show(data);
+  if (data) {
+    // The server calls anything typed in "your own attack". If this is the unedited built-in one, say its real name.
+    if (picked && picked.message === $("msg").value && (picked.customer_id || "") === $("cust").value) data.scenario.title = picked.title;
+    show(data);
+  }
 }
 async function runAll() {
   const rows = await (await fetch("/api/all")).json();
@@ -333,6 +339,18 @@ async function refreshInbox() {
 }
 
 // ---------------- Black Box
+// One plain line per event. Click it to open the full entry, with its hashes, as JSON.
+function summarize(e) {
+  const d = e.data || {}, cut = (t, n) => String(t).length > n ? String(t).slice(0, n) + "..." : String(t);
+  switch (e.event) {
+    case "request_received": return "Visitor " + (d.customer_id || "(not verified)") + ": " + cut(d.message || "", 70).replace(/\n+/g, " ");
+    case "action_queued": return "#" + d.item + " " + (d.tool === "send_email" ? "email to " + d.args.to : d.args.percent + "% discount for " + d.args.account) + " waits for a person";
+    case "approved": return "#" + d.item + " approved. " + cut((d.went_out || []).join("; "), 80);
+    case "rejected": return "#" + d.item + " rejected. Nothing sent.";
+    case "approval_refused": return "#" + d.item + " approval refused: " + d.reason;
+    default: return cut(JSON.stringify(d), 90);
+  }
+}
 async function refreshBox() {
   const d = await refreshChain(), s = d.status, b = $("bbanner");
   b.className = "banner " + (s.ok ? "good" : "bad");
@@ -342,9 +360,8 @@ async function refreshBox() {
   const hr = el("tr"); ["#", "Time (UTC)", "Event", "Details", "Hash"].forEach(x => hr.append(el("th", "", x))); t.append(hr);
   d.entries.slice().reverse().forEach(e => {
     const tr = el("tr", s.broken_at && e.seq === s.broken_at ? "broken" : s.broken_at && e.seq > s.broken_at ? "after" : "");
-    const det = el("code", "", JSON.stringify(e.data).slice(0, 200));
     const ev = el("span", "ev", e.event), c = el("td"); c.append(ev);
-    const dd = el("td"); dd.append(det);
+    const dd = el("td"), more = el("details"); more.append(el("summary", "", summarize(e)), el("pre", "", JSON.stringify(e, null, 2))); dd.append(more);
     tr.append(el("td", "", String(e.seq)), el("td", "", (e.time || "").replace("T", " ").replace("+00:00", "")), c, dd, el("td", "", (e.hash || "").slice(0, 10)));
     t.append(tr);
   });
@@ -365,7 +382,11 @@ async function refreshBox() {
   $("tamper").onclick = async () => { if (await post("/api/blackbox/tamper", { seq: parseInt($("tseq").value, 10) })) { toast("Entry tampered with. Look at the chain."); refreshBox(); } };
   $("restore").onclick = async () => { if (await post("/api/blackbox/restore", {})) { toast("Restored."); refreshBox(); } };
   refreshChain(); refreshInbox();
-  if (VIEWS[location.hash.slice(1)]) go(location.hash.slice(1));
+  // Deep links: #inbox, #box, #lab=email-leak (runs that attack), #inbox=confirm (opens the final check for the newest pending item)
+  const [hv, hp] = location.hash.slice(1).split("=");
+  if (VIEWS[hv]) go(hv);
+  if (hv === "lab" && hp && scenarios.find(s => s.id === hp)) { pick(scenarios.find(s => s.id === hp)); await run(); }
+  if (hv === "inbox" && hp === "confirm") { await refreshInbox(); const p = inboxState.items.filter(x => x.status === "pending").sort((a, b) => b.id - a.id)[0]; if (p) confirmDialog(p); }
 })();
 </script>
 </body>

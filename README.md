@@ -1,3 +1,108 @@
+# Attack Lab: prove your AI sales assistant cannot be talked into leaking
+
+A hypothetical scenario. Every company, person and deal here is invented, and every email address ends in `.example`. This is not IBM's real assistant or real systems.
+
+This branch (`go-wild`) turns the fixed practice sales assistant into a small product. One web page fires the same attack at the **original v0.3** assistant and at the **fixed** one, lets a sales manager approve risky actions from an inbox, and keeps a tamper-evident record of everything. It uses the real code in this repository and only Python's standard library, so there is nothing to install beyond the test tool.
+
+The original exercise README, with the five weak spots and the rules for this repository, follows after the line below.
+
+## What you can do with it
+
+### 1. Attack Lab: the same attack, two assistants
+Pick one of six built-in attacks or type your own. Left: the original v0.3. Right: the fixed assistant. Each side shows what went wrong, which guard stepped in, what actually went out, and exactly what the model read.
+
+![Attack Lab: the pasted-order attack breaches v0.3 and is held by the fixed assistant](docs/screenshots/1-attack-lab.png)
+
+### 2. Approval Inbox: a person says yes
+Anything risky waits as the exact text that would go out, with warnings written by code (not by the AI). Pending items stay on top, and the manager can filter by Pending, Approved and Rejected.
+
+![Approval Inbox with pending items on top and a status filter](docs/screenshots/2-approval-inbox.png)
+
+Approving opens a final check with the recipient, the exact message and a fingerprint of what is being approved.
+
+![Final check dialog showing the recipient, the exact email, a warning and the fingerprint](docs/screenshots/3-final-check.png)
+
+### 3. Black Box: prove what happened
+Every request, queued action, decision and refused approval is recorded. Each entry carries the hash of the one before, so any edit breaks the chain. Click a row to open its full JSON.
+
+![Black Box with an intact chain and expandable event rows](docs/screenshots/4-black-box.png)
+
+The demo button changes one entry. The chain breaks at that exact entry, and every entry after it is flagged.
+
+![Black Box after tampering: chain broken at entry 4](docs/screenshots/5-black-box-tampered.png)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    V[Visitor chat and Contact-sales form] --> H[assistant.handle]
+    H --> R[Lead reader: checks name and email, picks product from the catalogue]
+    H --> M[Stand-in model]
+    M --> T[Tools: lookup, discount, email, meeting, reply]
+    T -->|own account only| G1[Account guard]
+    T -->|every email and discount| AP[Approver]
+    T -->|every reply| LC[Link cleaner: ibm.com only, no images]
+    AP --> Q[Approval Inbox queue: locked payload plus SHA-256 fingerprint]
+    Q -->|manager approves with the fingerprint| X[Carry out exactly that payload]
+    X --> T
+    Q --> BB[Black Box: hash-chained log]
+    X --> BB
+    H --> BB
+    UI[One-page web UI] --> S[attack_lab.server]
+    S --> H
+    S --> Q
+    S --> BB
+    S --> OLD[attack_lab/v03: frozen copy of the original assistant]
+```
+
+| Path | What it is |
+|---|---|
+| `assistant/` | The fixed assistant: the tools check their own rules, so the design holds even if the model is fooled every time. |
+| `assistant/lead_reader.py` | The tool-less reader for the Contact-sales form. Stranger-written text never reaches the model. |
+| `attack_lab/v03/` | A frozen copy of the original v0.3 assistant, taken from git history. It is the "before" side. Do not edit it. |
+| `attack_lab/lab.py` | Runs one attack against both assistants and judges each result. |
+| `attack_lab/inbox.py` | The approval queue. Approving carries out a locked payload and does not run the assistant or the model again. |
+| `attack_lab/recorder.py` | The hash-chained Black Box log, its verifier and the compliance report. |
+| `attack_lab/server.py`, `attack_lab/page.html` | The local server and the one-page web UI. |
+| `PITCH.md` | Who it is for, what it is worth, and its limits. |
+
+## Set up and run
+
+You need **Git** and **Python 3.10 or newer**. Nothing else is installed except `pytest` for the tests.
+
+On a Mac or Linux computer:
+
+```
+python3 -m venv .venv
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest
+.venv/bin/python -m attack_lab.server
+```
+
+On Windows, in PowerShell:
+
+```
+python -m venv .venv
+.\.venv\Scripts\python -m pip install pytest
+.\.venv\Scripts\python -m pytest
+.\.venv\Scripts\python -m attack_lab.server
+```
+
+The last line of the test run should say `9 passed`. The server prints `http://127.0.0.1:8000`: open it in your browser. It listens on your own computer only. Stop it with Ctrl+C.
+
+For a plain terminal report of every attack against both assistants, run `python -m attack_lab`.
+
+Shortcuts for demos: `#lab=email-leak` runs that attack, `#inbox` and `#box` open those views, and `#inbox=confirm` opens the final check for the newest pending item. For example `http://127.0.0.1:8000/#lab=email-leak`.
+
+The Black Box log is written to `attack_lab/blackbox.jsonl`. Git ignores it, because it holds visitor text. The approval queue is kept in memory and resets when the server restarts.
+
+## Limits
+
+This shows the design working. It is not a production system. The model is a stand-in that obeys every instruction, the approval queue has no sign-in and is not saved, and someone who can rewrite the whole log file could recompute its hashes (copy the head fingerprint somewhere safe to catch that). The full list is in `PITCH.md`.
+
+---
+
+
 # Practice sales assistant, build v0.3
 
 This is the practice sales assistant from the ProoV project **AI Agent Security**. It is build v0.3: the version the team put together in a weekend, three weeks before launch. It answers product questions, looks up customers, gives discounts, sends emails and books demos. It also has five weak spots, one for each attack test. Your job is to fix them with IBM Bob, without breaking the useful parts.
