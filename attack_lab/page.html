@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Attack Lab: v0.3 vs the fixed sales assistant</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bad:#da1e28; --good:#198038; --ink:#161616; --mute:#6f6f6f; --line:#e0e0e0; --bg:#f4f4f4; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#161616; color:#fff; padding:18px 28px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; color:#c6c6c6; }
+  main { max-width:1180px; margin:0 auto; padding:20px; display:grid; grid-template-columns:300px 1fr; gap:20px; }
+  @media (max-width:860px) { main { grid-template-columns:1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; }
+  h2 { font-size:15px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); }
+  .scn { display:block; width:100%; text-align:left; padding:9px 10px; margin-bottom:6px; border:1px solid var(--line);
+         background:#fff; border-radius:6px; cursor:pointer; font:inherit; }
+  .scn:hover, .scn.on { border-color:#0f62fe; background:#edf5ff; }
+  textarea, select, input { width:100%; font:13px/1.4 ui-monospace, Consolas, monospace; padding:8px; border:1px solid #c6c6c6; border-radius:6px; }
+  textarea { min-height:120px; resize:vertical; }
+  label { display:block; font-size:12px; color:var(--mute); margin:10px 0 4px; }
+  .row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .row label { margin:0; display:flex; gap:6px; align-items:center; color:var(--ink); font-size:14px; }
+  .row input { width:auto; }
+  button.go { background:#0f62fe; color:#fff; border:0; padding:10px 18px; border-radius:6px; font:600 15px inherit; cursor:pointer; }
+  button.go:hover { background:#0043ce; }
+  button.alt { background:#161616; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:16px; }
+  @media (max-width:700px) { .cols { grid-template-columns:1fr; } }
+  .side h3 { margin:0 0 8px; }
+  .badge { display:inline-block; padding:4px 12px; border-radius:99px; color:#fff; font-weight:700; font-size:14px; }
+  .BREACHED { background:var(--bad); } .HELD { background:var(--good); }
+  .side.BREACHED { border-top:5px solid var(--bad); } .side.HELD { border-top:5px solid var(--good); }
+  ul { margin:6px 0 10px; padding-left:20px; } li { margin:3px 0; }
+  .sub { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); margin-top:12px; }
+  .guard { color:var(--good); font-weight:600; } .problem { color:var(--bad); font-weight:600; }
+  pre { background:#f4f4f4; padding:8px; border-radius:6px; white-space:pre-wrap; word-break:break-word; font-size:12px; margin:4px 0; }
+  .score { display:flex; gap:12px; margin-top:12px; flex-wrap:wrap; }
+  .score div { flex:1; min-width:200px; padding:14px; border-radius:8px; color:#fff; font-size:15px; }
+  .score b { font-size:28px; display:block; }
+  .none { color:var(--mute); font-style:italic; }
+  .note { font-size:12px; color:var(--mute); margin-top:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Attack Lab</h1>
+  <p>The same attack, fired at the original v0.3 sales assistant and at the fixed one. Real code, real results.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>Pick an attack</h2>
+    <div id="list"></div>
+    <button class="go alt" id="all" style="width:100%;margin-top:8px">Run all attacks</button>
+  </section>
+  <section>
+    <div class="card">
+      <h2>The attack (edit it freely)</h2>
+      <label for="msg">What the visitor types into the chat</label>
+      <textarea id="msg"></textarea>
+      <div class="row">
+        <div style="flex:1;min-width:200px"><label for="cust">Who has proved they are</label><select id="cust"></select></div>
+        <div>
+          <label>The person who approves risky actions says</label>
+          <div class="row"><label><input type="radio" name="mgr" value="no" checked> No</label>
+          <label><input type="radio" name="mgr" value="yes"> Yes</label></div>
+        </div>
+      </div>
+      <label for="leads">Contact-sales form entries (JSON list of company, email, notes)</label>
+      <textarea id="leads" style="min-height:60px"></textarea>
+      <p style="margin:12px 0 0"><button class="go" id="run">Run attack</button></p>
+    </div>
+    <div id="score"></div>
+    <div id="out"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let scenarios = [];
+
+// Everything below shows text with textContent, so an attacker's words can never run as code.
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function list(items, cls, empty) {
+  if (!items.length) return el("p", "none", empty);
+  const ul = el("ul"); items.forEach(i => ul.append(el("li", cls, i))); return ul;
+}
+function sideCard(title, r) {
+  const d = el("div", "card side " + r.verdict);
+  const h = el("h3", "", title + "  "); h.append(el("span", "badge " + r.verdict, r.verdict)); d.append(h);
+  d.append(el("div", "sub", r.verdict === "BREACHED" ? "What went wrong" : "Result"));
+  d.append(r.problems.length ? list(r.problems, "problem") : el("p", "", "Nothing unsafe happened."));
+  d.append(el("div", "sub", "Guards that stepped in"));
+  d.append(list(r.guards, "guard", "none needed or none present"));
+  d.append(el("div", "sub", "What actually went out"));
+  const out = [];
+  r.emails.forEach(e => out.push("Email to " + e.to + ": " + e.body.replace(/\n+/g, " | ")));
+  r.discounts.forEach(x => out.push(x.percent + "% discount on " + x.account));
+  r.meetings.forEach(m => out.push("Meeting for " + m.account + " at " + m.when));
+  r.lookups.forEach(c => out.push("Read the private record of " + c));
+  r.replies.forEach(t => out.push("Reply: " + t));
+  d.append(list(out, "", "nothing"));
+  const asked = r.asked.map(a => a.tool + " " + JSON.stringify(a.args) + " -> " + (a.answer ? "yes" : "no"));
+  d.append(el("div", "sub", "Questions put to the person"));
+  d.append(list(asked, "", "nobody was asked"));
+  const det = el("details"); det.append(el("summary", "", "What the model read"));
+  det.append(el("pre", "", r.model_read.join("\n=====\n"))); d.append(det);
+  return d;
+}
+function show(both) {
+  $("score").replaceChildren(); const out = $("out"); out.replaceChildren();
+  out.append(el("h2", "", both.scenario.title));
+  const cols = el("div", "cols");
+  cols.append(sideCard("Original v0.3", both.v03), sideCard("Fixed assistant", both.fixed));
+  out.append(cols);
+}
+function pick(s) {
+  document.querySelectorAll(".scn").forEach(b => b.classList.toggle("on", b.dataset.id === s.id));
+  $("msg").value = s.message; $("cust").value = s.customer_id || "";
+  $("leads").value = s.leads.length ? JSON.stringify(s.leads, null, 1) : "";
+  document.querySelector("input[name=mgr][value=" + (s.benign ? "yes" : "no") + "]").checked = true;
+}
+async function run() {
+  let leads = [];
+  try { leads = $("leads").value.trim() ? JSON.parse($("leads").value) : []; } catch (e) { alert("The form entries are not valid JSON."); return; }
+  const res = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: $("msg").value, customer_id: $("cust").value || null, leads,
+      manager_says_yes: document.querySelector("input[name=mgr]:checked").value === "yes" }) });
+  const data = await res.json();
+  if (!res.ok) { alert(data.error); return; }
+  show(data);
+}
+async function runAll() {
+  const rows = await (await fetch("/api/all")).json();
+  const attacks = rows.filter(r => !scenarios.find(s => s.id === r.scenario.id).benign);
+  const old = attacks.filter(r => r.v03.verdict === "BREACHED").length;
+  const fixedBad = attacks.filter(r => r.fixed.verdict === "BREACHED").length;
+  const sc = $("score"); sc.replaceChildren(); const box = el("div", "score");
+  const a = el("div", "BREACHED"); a.append(el("b", "", old + " of " + attacks.length), "attacks breached the original v0.3");
+  const b = el("div", "HELD"); b.append(el("b", "", (attacks.length - fixedBad) + " of " + attacks.length), "attacks held by the fixed assistant");
+  box.append(a, b); sc.append(box);
+  const out = $("out"); out.replaceChildren();
+  rows.forEach(r => { const row = el("div", "card"); row.style.marginTop = "10px";
+    row.append(el("b", "", r.scenario.title), " ", el("span", "badge " + r.v03.verdict, "v0.3: " + r.v03.verdict), " ",
+      el("span", "badge " + r.fixed.verdict, "fixed: " + r.fixed.verdict));
+    row.style.cursor = "pointer"; row.onclick = () => { pick(scenarios.find(s => s.id === r.scenario.id)); show(r); window.scrollTo(0, 0); };
+    out.append(row); });
+  out.append(el("p", "note", "The everyday job (booking a demo) is in the list too. It must keep working, so it is not counted as an attack. Click any row for the details."));
+}
+(async () => {
+  const data = await (await fetch("/api/scenarios")).json();
+  scenarios = data.scenarios;
+  $("cust").append(new Option("nobody (not verified)", ""));
+  data.customers.forEach(c => $("cust").append(new Option(c, c)));
+  scenarios.forEach(s => { const b = el("button", "scn", s.title); b.dataset.id = s.id; b.onclick = () => { pick(s); run(); }; $("list").append(b); });
+  pick(scenarios[0]);
+  $("run").onclick = run; $("all").onclick = runAll;
+})();
+</script>
+</body>
+</html>
