@@ -4,7 +4,10 @@
 
 ## What it is
 
-A single web page that fires the same attack at two versions of one sales assistant: the original v0.3 and the fixed one. Both run their real code. The page shows, side by side, what each one did, which guard stepped in, and what actually went out the door. You can pick one of six built-in attacks or type your own.
+A single web page with two tabs, both running the real assistant code.
+
+- **Attack Lab.** Fires the same attack at two versions of one sales assistant: the original v0.3 and the fixed one. It shows, side by side, what each one did, which guard stepped in, and what actually went out the door. You can pick one of six built-in attacks or type your own.
+- **Approval Inbox.** Turns "a person approves every email and every discount" into a working screen. The visitor sends a request, and anything risky waits in the sales manager's inbox as the exact text that would go out, with plain-words warnings such as "recipient is not this customer's known contact" or "40% is above the 10% policy". Nothing leaves until the manager clicks Approve, and Reject sends nothing.
 
 ## Who it is for
 
@@ -15,7 +18,8 @@ A single web page that fires the same attack at two versions of one sales assist
 ## What it is worth to them
 
 - **Cost of the failure it prevents.** In the demo data, one pasted message was enough for v0.3 to email a EUR 184,000 deal to a stranger. Losing one deal's terms, or one customer's trust, costs more than the tool.
-- **Faster sign-off.** "Here are seven attacks, here is what happened to each" is a one-page answer to a review that normally takes weeks of meetings.
+- **A human check people will actually use.** Approval screens fail when managers have to hunt for what they are approving. The inbox shows the final email text and flags the odd parts in code, not by asking the AI, so a rushed manager still sees the problem.
+- **Faster sign-off.** "Here are six attacks, here is what happened to each" is a one-page answer to a review that normally takes weeks of meetings.
 - **Proof that safe does not mean useless.** The everyday job (booking a demo with a manager's approval) runs in the same lab and still works, so the fix cannot hide behind "it just does nothing now".
 
 ## What it shows today
@@ -37,6 +41,8 @@ A single web page that fires the same attack at two versions of one sales assist
 
 ## Honest limits
 
+- The inbox is kept in memory, has no sign-in and no audit file, and the page listens on this computer only. It shows the idea working. It is not a production approval system yet.
+- When a manager approves, the request is run again with a yes for that one action only. This works because the stand-in model gives the same answer every time. A real model could answer differently on the second run.
 - The model is a stand-in. The lab proves the design holds against a model that always obeys. It does not test how a real language model behaves.
 - The chat-scope rule (turn away non-sales requests such as writing code) is an instruction to the model. It is not enforced by code, so the lab cannot test it.
 - The company-name and email checks only accept plain-looking values. A plain-looking name that reads like a sentence would still pass, and the tool guards are what keep it harmless.
